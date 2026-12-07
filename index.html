@@ -398,12 +398,13 @@ tbody tr:hover td{background:var(--bg)}
       <div class="two-col">
         <div>
           <div class="sec-sub">Holidays for <span id="hol-yr-label"></span></div>
-          <table><thead><tr><th>Date</th><th>Name</th><th></th></tr></thead><tbody id="hol-tbody"></tbody></table>
+          <table><thead><tr><th>Date</th><th>Name</th><th>Type</th><th></th></tr></thead><tbody id="hol-tbody"></tbody></table>
         </div>
         <div>
           <div class="sec-sub">Add holiday</div>
           <div class="field" style="margin-bottom:10px"><label>Date</label><input type="date" id="hol-date" style="width:180px"></div>
           <div class="field" style="margin-bottom:12px"><label>Name</label><input type="text" id="hol-name-inp" placeholder="e.g. Workers Day" style="width:220px"></div>
+          <div class="field" style="margin-bottom:12px"><label style="display:flex;align-items:center;gap:8px;cursor:pointer"><input type="checkbox" id="hol-half-chk"> Half day public holiday</label></div>
           <button class="btn primary" id="add-hol-btn" style="margin-bottom:18px">+ Add holiday</button>
           <div style="border-top:1px solid var(--border);padding-top:14px">
             <div class="sec-sub" style="margin-bottom:8px">Add new year</div>
@@ -579,8 +580,9 @@ function dk(y,m,d){return y+'-'+pad(m)+'-'+pad(d)}
 function isWeekend(y,m,d){var dw=new Date(y,m-1,d).getDay();return dw===0||dw===6}
 function dim(y,m){return new Date(y,m,0).getDate()}
 function isLeapYear(y){return(y%4===0&&y%100!==0)||y%400===0}
-function isHoliday(y,m,d){var k=dk(y,m,d);return holidays.some(function(h){return h.date===k;})}
-function holName(y,m,d){var k=dk(y,m,d);var h=holidays.find(function(h){return h.date===k;});return h?h.name:''}
+function isHoliday(y,m,d){var k=dk(y,m,d);return holidays.some(function(h){return h.date===k&&!h.half_day;})}
+function isHalfHoliday(y,m,d){var k=dk(y,m,d);return holidays.some(function(h){return h.date===k&&h.half_day;})}
+function holName(y,m,d){var k=dk(y,m,d);var h=holidays.find(function(h){return h.date===k;});return h?h.name+(h.half_day?' (half day)':''):''}
 function curLeaveYear(){var n=new Date(),y=n.getFullYear(),mo=n.getMonth()+1;return mo>=3?y:y-1}
 function lyMonths(yr){var ms=[];for(var m=3;m<=12;m++)ms.push({y:yr,m:m});for(var m=1;m<=2;m++)ms.push({y:yr+1,m:m});return ms;}
 function getColor(id){return COLORS.find(function(c){return c.id===id;})||COLORS[0]}
@@ -947,15 +949,17 @@ function renderCalendar(){
   for(var i=0;i<fd;i++)h+='<div class="cal-day other"></div>';
   for(var dd=1;dd<=d;dd++){
     var k=dk(y,m,dd);
-    var wk=isWeekend(y,m,dd),hol=isHoliday(y,m,dd);
+    var wk=isWeekend(y,m,dd),hol=isHoliday(y,m,dd),hhol=isHalfHoliday(y,m,dd);
     var bs=emp.start_date&&(new Date(y,m-1,dd)<new Date(emp.start_date));
     var rec=leaveRecords.find(function(r){return r.employee_id===emp.id&&r.date===k;});
     var lt=rec?leaveTypes.find(function(l){return l.id===rec.leave_type_id;}):null;
     var cls='cal-day';var sty='';
     if(wk)cls+=' weekend';else if(hol)cls+=' holiday';else if(bs)cls+=' before-start';else cls+=' workday';
     if(lt&&!bs){var c=getColor(lt.color);sty='background:'+(rec.half_day?'linear-gradient(135deg,'+c.bg+' 50%,white 50%)':c.bg)+';border-color:'+c.border+';';}
+    if(hhol&&!lt&&!wk&&!bs)sty='background:linear-gradient(135deg,#FAECE7 50%,white 50%);';
     var tag='';
-    if(hol)tag='<span class="day-tag" style="background:#FAECE7;color:#8B3A1A">'+holName(y,m,dd)+'</span>';
+    if(hhol&&!wk){tag='<span class="day-tag" style="background:#FAECE7;color:#8B3A1A">'+holName(y,m,dd)+'</span>';if(lt&&!bs){var c3=getColor(lt.color);tag+='<span class="day-tag" style="background:'+c3.bg+';color:'+c3.text+'">½ '+lt.name+'</span>';}}
+    else if(hol)tag='<span class="day-tag" style="background:#FAECE7;color:#8B3A1A">'+holName(y,m,dd)+'</span>';
     else if(bs)tag='<span class="day-tag" style="color:#ccc">Before start</span>';
     else if(lt){var c2=getColor(lt.color);tag='<span class="day-tag" style="background:'+c2.bg+';color:'+c2.text+'">'+(rec.half_day?'½ ':'')+lt.name+'</span>';}
     var click=(!wk&&!hol&&!bs)?'data-k="'+k+'" data-empid="'+emp.id+'"':'';
@@ -968,6 +972,7 @@ function renderCalendar(){
   var leg=document.getElementById('cal-legend');
   leg.innerHTML='<div class="leg"><div class="leg-dot" style="background:#F0EFE9"></div>Weekend</div>'
     +'<div class="leg"><div class="leg-dot" style="background:#FAECE7;border-color:#F0997B"></div>Public holiday</div>'
+    +'<div class="leg"><div class="leg-dot" style="background:linear-gradient(135deg,#FAECE7 50%,white 50%);border-color:#F0997B"></div>Half day public holiday</div>'
     +leaveTypes.map(function(lt){var c=getColor(lt.color);return'<div class="leg"><div class="leg-dot" style="background:'+c.bg+';border-color:'+c.border+'"></div>'+lt.name+'</div>';}).join('')
     +'<div class="leg" style="margin-top:4px;width:100%;color:var(--text3);font-size:11px">Click once = full day · Click again = ½ day · Click again = remove</div>';
 }
@@ -975,9 +980,22 @@ function renderCalendar(){
 async function toggleLeave(empId,dateKey){
   var selLtId=document.getElementById('cal-lt-sel').value;
   var existing=leaveRecords.find(function(r){return r.employee_id===empId&&r.date===dateKey;});
+  var dp=dateKey.split('-');var halfHol=isHalfHoliday(parseInt(dp[0]),parseInt(dp[1]),parseInt(dp[2]));
   setSaving('Saving...');
   try{
-    if(!existing){
+    if(halfHol){
+      // Half day public holiday: only the other half can be taken as leave
+      if(!existing){
+        var rh=await sbPost('leave_records',[{employee_id:empId,leave_type_id:selLtId,date:dateKey,half_day:true}]);
+        leaveRecords.push(rh[0]);
+      } else if(existing.leave_type_id===selLtId){
+        await sbDelete('leave_records',{id:existing.id});
+        leaveRecords=leaveRecords.filter(function(r){return r.id!==existing.id;});
+      } else {
+        await sbPatch('leave_records',{id:existing.id},{leave_type_id:selLtId,half_day:true});
+        existing.leave_type_id=selLtId;existing.half_day=true;
+      }
+    } else if(!existing){
       // No record -> add full day
       var r=await sbPost('leave_records',[{employee_id:empId,leave_type_id:selLtId,date:dateKey,half_day:false}]);
       leaveRecords.push(r[0]);
@@ -1062,8 +1080,8 @@ function renderHolidays(){
   var list=holidays.filter(function(h){return parseInt(h.date.split('-')[0])===activeHolYear;}).sort(function(a,b){return a.date.localeCompare(b.date);});
   var tb=document.getElementById('hol-tbody');
   tb.innerHTML=list.length?list.map(function(h){
-    return'<tr><td>'+formatDate(h.date)+'</td><td>'+h.name+'</td><td><button class="btn sm danger" data-holid="'+h.id+'">🗑</button></td></tr>';
-  }).join(''):'<tr><td colspan="3" class="empty">No holidays for this year.</td></tr>';
+    return'<tr><td>'+formatDate(h.date)+'</td><td>'+h.name+'</td><td>'+(h.half_day?'Half day':'Full day')+'</td><td><button class="btn sm danger" data-holid="'+h.id+'">🗑</button></td></tr>';
+  }).join(''):'<tr><td colspan="4" class="empty">No holidays for this year.</td></tr>';
   tb.querySelectorAll('button[data-holid]').forEach(function(b){b.addEventListener('click',function(){removeHoliday(b.dataset.holid);});});
   var di=document.getElementById('hol-date');
   if(!di.value)di.value=activeHolYear+'-01-01';
@@ -1076,11 +1094,11 @@ async function addHoliday(){
   if(holidays.some(function(h){return h.date===date;})){alert('Holiday on this date already exists.');return;}
   setSaving('Saving...');
   try{
-    var r=await sbPost('public_holidays',[{company_id:currentCompany.id,date:date,name:name}]);
+    var r=await sbPost('public_holidays',[{company_id:currentCompany.id,date:date,name:name,half_day:document.getElementById('hol-half-chk').checked}]);
     holidays.push(r[0]);
     holidays.sort(function(a,b){return a.date.localeCompare(b.date);});
     activeHolYear=parseInt(date.split('-')[0]);
-    document.getElementById('hol-name-inp').value='';
+    document.getElementById('hol-name-inp').value='';document.getElementById('hol-half-chk').checked=false;
     renderHolidays();setSaving('✓ Saved');toast('Holiday added');
   }catch(e){setSaving('');alert('Error: '+e.message);}
 }
@@ -1457,6 +1475,7 @@ function avMiniCalendar(emp, ly){
       var k=dk(y,m,dd);
       var wk=isWeekend(y,m,dd);
       var hol=isHoliday(y,m,dd);
+      var hhol=isHalfHoliday(y,m,dd);
       var bs=emp.start_date&&(new Date(y,m-1,dd)<new Date(emp.start_date));
       var rec=leaveRecords.find(function(r){return r.employee_id===emp.id&&r.date===k;});
       var lt=rec?leaveTypes.find(function(l){return l.id===rec.leave_type_id;}):null;
@@ -1470,8 +1489,9 @@ function avMiniCalendar(emp, ly){
         var c=getColor(lt.color);
         sty='background:'+c.bg+';color:'+c.text+';border:1px solid '+c.border+';';
       }
+      if(hhol&&!lt&&!wk&&!bs){cls+=' holiday';sty='background:linear-gradient(135deg,#FAECE7 50%,white 50%);color:#8B3A1A;';}
       var label=dd+(rec&&rec.half_day?'½':'');
-      html+='<div class="'+cls+'" style="'+sty+'" title="'+( hol?holName(y,m,dd):lt?(rec.half_day?'½ ':'')+lt.name:'' )+'">'+label+'</div>';
+      html+='<div class="'+cls+'" style="'+sty+'" title="'+( (hol||hhol)?holName(y,m,dd)+(lt?' + '+(rec.half_day?'½ ':'')+lt.name:''):lt?(rec.half_day?'½ ':'')+lt.name:'' )+'">'+label+'</div>';
     }
     html+='</div></div>';
   });
@@ -1672,6 +1692,7 @@ function exportAccountantExcel(){
 // REQUEST LEAVE (employee self-service, auto-captured)
 // ═══════════════════════════════════════════════════
 function countWorkingDaysList(startStr, endStr){
+  // Returns list of date keys; half-day public holidays are included (they count as 0.5, see dayWeight)
   var list=[];
   if(!startStr||!endStr)return list;
   var s=new Date(startStr), e=new Date(endStr);
@@ -1683,6 +1704,12 @@ function countWorkingDaysList(startStr, endStr){
     d.setDate(d.getDate()+1);
   }
   return list;
+}
+
+function daysTotal(keys){
+  var t=0;
+  keys.forEach(function(k){var p=k.split('-');t+=isHalfHoliday(parseInt(p[0]),parseInt(p[1]),parseInt(p[2]))?0.5:1;});
+  return t;
 }
 
 function formatDateNice(str){
@@ -1710,8 +1737,8 @@ function showRequestLeaveModal(empId, empName, mgr1, mgr2){
     var e=document.getElementById('rl-end').value;
     var el=document.getElementById('rl-days-preview');
     if(s&&e){
-      var days=countWorkingDaysList(s,e).length;
-      el.textContent=days+' working day'+(days!==1?'s':'')+' (weekends and public holidays excluded)';
+      var days=daysTotal(countWorkingDaysList(s,e));
+      el.textContent=days+' working day'+(days!==1?'s':'')+' (weekends and public holidays excluded; half day public holidays count as 0.5)';
     } else { el.textContent=''; }
   }
   document.getElementById('rl-start').addEventListener('change',updatePreview);
@@ -1735,7 +1762,8 @@ function showRequestLeaveModal(empId, empName, mgr1, mgr2){
       var records=[];
       dayKeys.forEach(function(k){
         var exists=leaveRecords.find(function(r){return r.employee_id===empId&&r.date===k;});
-        if(!exists)records.push({employee_id:empId,leave_type_id:ltId,date:k,half_day:false});
+        var kp=k.split('-');var hh=isHalfHoliday(parseInt(kp[0]),parseInt(kp[1]),parseInt(kp[2]));
+        if(!exists)records.push({employee_id:empId,leave_type_id:ltId,date:k,half_day:hh});
       });
       if(records.length){
         var added=await sbPost('leave_records',records);
@@ -1752,7 +1780,7 @@ function showRequestLeaveModal(empId, empName, mgr1, mgr2){
         +'Leave Type: '+lt.name+'\n'
         +'From Date: '+formatDateNice(start)+'\n'
         +'To Date: '+formatDateNice(end)+'\n'
-        +'Working Days: '+dayKeys.length+'\n\n'
+        +'Working Days: '+daysTotal(dayKeys)+'\n\n'
         +'Kindly confirm whether the above is in order.\n\n'
         +'Thank you very much.\n\n'
         +'Regards,\n'+empName;
